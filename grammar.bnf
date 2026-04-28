@@ -1,0 +1,8 @@
+<formula>    ::= <clause> | <clause> " & " <formula>
+<clause>     ::= "(" <disjunction> ")" | <disjunction>
+<disjunction>::= <literal> | <literal> " | " <disjunction>
+<literal>    ::= <variable> | "~" <variable>
+<variable>   ::= <letter> | <letter> <alphanumeric>
+<letter>     ::= "a"..."z" | "A"..."Z"
+<alphanumeric>::= <letter> | <digit> | <alphanumeric> <letter> | <alphanumeric> <digit>
+<digit>      ::= "0"..."9"

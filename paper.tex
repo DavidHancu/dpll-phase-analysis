@@ -1,0 +1,175 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% Code listing style
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    language=Python,
+    commentstyle=\color{gray},
+    keywordstyle=\color{blue}
+}
+
+\title{Exploring the 3-SAT Phase Transition: \\
+A DPLL Solver Implementation}
+\author{David Hâncu \\
+\small \texttt{davidhancu@icloud.com} \\
+\small \url{https://github.com/DavidHancu/dpll-phase-analysis}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+I implemented a DPLL-based SAT solver in Python to empirically verify the phase transition phenomenon in random 3-SAT problems. The solver includes unit propagation, pure literal elimination, and the MOMS heuristic for intelligent variable selection. Experiments on instances with $N=40$, $N=50$ and $N=60$ variables confirm the critical threshold at $\alpha \approx 4.26$ clauses per variable, where computational hardness peaks. This project demonstrates core algorithm design principles and provides a modular codebase for further SAT research.
+
+\textbf{Code:} \url{https://github.com/DavidHancu/dpll-phase-analysis}
+\end{abstract}
+
+\section{Introduction}
+
+The Boolean Satisfiability Problem (SAT) asks whether a logical formula can be satisfied by some assignment of truth values. In 3-SAT, formulas are in Conjunctive Normal Form (CNF) with exactly three literals per clause. Despite being NP-complete, random 3-SAT instances show a predictable pattern: hardness depends on the clause-to-variable ratio $\alpha = L/N$.
+
+This project explores that relationship by building a solver from scratch and measuring its performance across different constraint densities.
+
+\subsection{The Phase Transition}
+
+Research since the 1990s has shown that random 3-SAT has a sharp phase transition around $\alpha \approx 4.26$:
+\begin{itemize}
+    \item $\alpha < 4.26$: Most instances are satisfiable and easy to solve
+    \item $\alpha > 4.26$: Most instances are unsatisfiable and easy to prove
+    \item $\alpha \approx 4.26$: Instances are hardest because the solver must explore massive search trees
+\end{itemize}
+
+My goal was to reproduce this phenomenon and measure how much the MOMS heuristic helps.
+
+\section{Implementation}
+
+\subsection{System Architecture}
+
+The solver has three main components:
+
+\textbf{1. Expression Parser:} Converts human-readable logic into DIMACS CNF format:
+\begin{lstlisting}
+# Input: "(a | b | ~c) & (~a | b | c)"
+# Output: [[1, 2, -3], [-1, 2, 3]]
+\end{lstlisting}
+
+\textbf{2. Random Instance Generator:} Creates 3-SAT formulas by:
+\begin{itemize}
+    \item Picking 3 distinct variables uniformly at random
+    \item Negating each with probability 0.5
+    \item Repeating $L$ times to generate $L$ clauses
+\end{itemize}
+
+\textbf{3. DPLL Solver:} Implements the core algorithm with optimizations.
+
+\subsection{DPLL Algorithm}
+
+The solver uses a recursive backtracking search with two simplification rules applied at each step:
+
+\textbf{Unit Propagation:} If a clause has only one unassigned literal, that literal must be true. This often triggers a cascade of further simplifications.
+
+\textbf{Pure Literal Elimination:} If a variable appears with only one polarity (always positive or always negative) in the remaining formula, it can be assigned to satisfy all those clauses.
+
+When no simplifications apply, the solver picks a variable and tries both truth values recursively.
+
+\subsection{MOMS Heuristic}
+
+Instead of picking variables randomly, MOMS (Maximum Occurrences in clauses of Minimum Size) scores each variable by how often it appears in the shortest clauses. The intuition: assigning variables in tight clauses is more likely to trigger unit propagation.
+
+The scoring function is:
+\begin{equation}
+S(x) = \sum_{\omega \in \Phi_{\text{min}}} \mathbb{1}[x \in \omega \text{ or } \neg x \in \omega]
+\end{equation}
+
+where $\Phi_{\text{min}}$ is the set of clauses currently at minimum length.
+
+\section{Experiments}
+
+I generated 40 random 3-SAT instances at each ratio $\alpha \in [3.0, 6.0]$ (step size 0.2) for $N=40$, $N=50$ and $N=60$ variables.
+
+Each instance was solved twice:
+\begin{itemize}
+    \item \textbf{Naive}: Random variable selection
+    \item \textbf{MOMS}: Using the heuristic described above
+\end{itemize}
+
+\textbf{Metric}: Number of recursive backtracks (hardware-independent measure of search effort).
+
+\section{Results}
+
+\subsection{Satisfiability Transition}
+
+Figure~\ref{fig:sat} shows the probability of satisfiability vs. $\alpha$ for increasing variable counts. The transition follows a clear sigmoidal pattern that sharpens as N scales:
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.7\textwidth]{plots/phase_transition.png}
+\caption{Satisfiability probability $P(SAT)$ across $N=40$, $N=50$, $N=60$. The transition becomes more step-like as $N$ increases, centered around the $\alpha \approx 4.26$ threshold.}
+\label{fig:sat}
+\end{figure}
+
+For all tested scales, instances remain almost certainly satisfiable ($P \approx 1.0$) until $\alpha \approx 3.75$. Beyond the critical threshold of 4.26, the probability drops to near zero by $\alpha=5.0$.
+
+\subsection{Computational Hardness}
+
+Figure~\ref{fig:backtracks} illustrates the median number of backtracks on a logarithmic scale. The computational "Hard-Easy" transition is visible as a distinct peak that aligns with the steepest part of the satisfiability curve.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.7\textwidth]{plots/heuristics.png}
+\caption{Median Backtracks (Log Scale) for $N=50$. The MOMS heuristic (orange) achieves an order-of-magnitude reduction in complexity compared to the Naive approach (blue) at the critical ratio.}
+\label{fig:backtracks}
+\end{figure}
+
+Key observations from the $N=40$ to $N=60$ scale:
+\begin{itemize}
+\item \textbf{Under-constrained ($\alpha < 3.5$):} Complexity is minimal ($< 20$ backtracks) as satisfying assignments are abundant.
+\item \textbf{Over-constrained ($\alpha > 5.0$):} Search effort plateaus as the formula becomes so dense that the DPLL solver identifies contradictions near the root of the search tree.
+\item \textbf{Critical zone ($\alpha \approx 4.5$):} Complexity peaks. In the $N=50$ trial, the Naive solver exceeds 200 median backtracks, whereas the MOMS heuristic prunes the search space down to approximately 30 backtracks, representing a significant efficiency gain.
+\end{itemize}
+
+\section{Limitations and Future Work}
+
+\textbf{Small problem sizes:} $N=60$ is tiny by modern standards. The phase transition becomes sharper at larger $N$, but runtime becomes prohibitive without more advanced techniques.
+
+\textbf{Next steps:}
+\begin{itemize}
+    \item Implement Conflict-Driven Clause Learning (CDCL)
+    \item Add non-chronological backtracking
+    \item Scale to $N > 100$ and compare against industrial solvers like MiniSat
+\end{itemize}
+
+\section{Conclusion}
+
+This project successfully reproduced the 3-SAT phase transition and quantified the impact of informed variable selection. Building a solver from scratch gave me hands-on experience with:
+\begin{itemize}
+    \item Recursive backtracking algorithms
+    \item Logical inference and propagation
+    \item Empirical analysis of NP-complete problems
+    \item Modular software architecture for research code
+\end{itemize}
+
+The full implementation, including the parser, generator, and solver, is available at:
+
+\begin{center}
+\url{https://github.com/DavidHancu/dpll-phase-analysis}
+\end{center}
+
+\section*{References}
+
+\begin{enumerate}
+    \item Davis, M., Logemann, G., \& Loveland, D. (1962). A machine program for theorem-proving. \textit{Communications of the ACM}, 5(7), 394-397.
+    \item Kirkpatrick, S., \& Selman, B. (1994). Critical behavior in the satisfiability of random boolean expressions. \textit{Science}, 264(5163), 1297-1301.
+    \item Biere, A., Heule, M., van Maaren, H., \& Walsh, T. (2009). \textit{Handbook of Satisfiability}. IOS Press.
+\end{enumerate}
+
+\end{document}
